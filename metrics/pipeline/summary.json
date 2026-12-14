@@ -1,0 +1,28 @@
+{
+  "weekEnding": "2026-12-14",
+  "pipelines": [
+    {
+      "workflow": "importers.yml",
+      "runs": 2,
+      "successRate": 50,
+      "reruns": 1,
+      "medianSeconds": 11
+    },
+    {
+      "workflow": "reverify.yml",
+      "runs": 2,
+      "successRate": 50,
+      "reruns": 1,
+      "medianSeconds": 11
+    },
+    {
+      "workflow": "seed.yml",
+      "runs": 1,
+      "successRate": 100,
+      "reruns": 0,
+      "medianSeconds": 10
+    }
+  ],
+  "automaticFixes": 0,
+  "importersOff": []
+}

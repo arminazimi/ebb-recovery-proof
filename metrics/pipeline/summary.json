@@ -9,20 +9,27 @@
       "medianSeconds": 11
     },
     {
-      "workflow": "reverify.yml",
+      "workflow": "pipeline-health.yml",
       "runs": 2,
       "successRate": 50,
-      "reruns": 1,
+      "reruns": 0,
+      "medianSeconds": 36
+    },
+    {
+      "workflow": "reverify.yml",
+      "runs": 4,
+      "successRate": 75,
+      "reruns": 2,
       "medianSeconds": 11
     },
     {
       "workflow": "seed.yml",
-      "runs": 1,
+      "runs": 3,
       "successRate": 100,
       "reruns": 0,
-      "medianSeconds": 10
+      "medianSeconds": 9
     }
   ],
-  "automaticFixes": 0,
+  "automaticFixes": 1,
   "importersOff": []
 }

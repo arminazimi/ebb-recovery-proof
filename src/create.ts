@@ -1,0 +1,253 @@
+/**
+ * `createEbb({ ecosystems })`: factory to create a scoped Ebb instance
+ * with rules for specific ecosystems only.
+ *
+ * @module
+ */
+
+import {
+  type CheckMatch,
+  type CheckOptions,
+  checkReferenceDay,
+  type CheckResult,
+  type CheckStatus,
+  type VersionlessCheckResult,
+  checkWithoutVersion,
+  normalizeVersionInput,
+  orderMatches,
+  resolveVersionForCheck,
+  ruleMatchesVersion,
+  versionForCheck,
+} from "./check-core.js";
+import { type CheckAllItem, type CheckAllResult, checkAllWith } from "./check-all-core.js";
+import { formatReplacement } from "./replacement-core.js";
+import { daysLeft as daysUntil, RESULT_SCHEMA_VERSION } from "./result.js";
+import { loadEcosystemSync } from "./data/load.js";
+import { productsFromRules, rankProductsForName, type ProductRecord } from "./product-name.js";
+import { registeredRuleAlias } from "./purl-alias.js";
+import { normalizePurl, parsePurl, purlIdentity } from "./purl.js";
+import {
+  deadlineForVersion,
+  isComponentRule,
+  lifecycleEventPrecedence,
+  type LifecycleEvent,
+  type RegistryV2,
+  type RegistryV2Rule,
+} from "./registry.js";
+import { confidenceOf } from "./confidence.js";
+import type { Rule, RulesForOptions } from "./rules-for-core.js";
+import { compileRulesVers } from "./vers/compile.js";
+
+/** Preloaded ecosystem data accepted by createEbb. */
+export interface EcosystemDataInput {
+  /** Ecosystem name used to report the loaded data, when supplied. */
+  ecosystem?: string;
+  /** Lifecycle rules available in this ecosystem. */
+  rules: readonly RegistryV2Rule[];
+  /** Full registry document, when available alongside the rules. */
+  data?: RegistryV2;
+}
+
+/** An ecosystem name, preloaded ecosystem module, or array of lifecycle rules. */
+export type EcosystemInput = string | EcosystemDataInput | readonly RegistryV2Rule[];
+
+/** Configuration for building an offline lifecycle client. */
+export interface CreateEbbOptions {
+  /**
+   * The ecosystems to load.
+   * Can be ecosystem name strings (e.g. `["npm", "python"]`),
+   * or imported ecosystem data modules (e.g. `[npmData]`),
+   * or raw rule arrays.
+   */
+  ecosystems: readonly EcosystemInput[];
+  /** Default clock date `YYYY-MM-DD` for daysLeft countdowns. */
+  asOf?: string;
+}
+
+/** Offline query methods scoped to the ecosystems supplied to createEbb. */
+export interface EbbInstance {
+  /** The ecosystems loaded in this instance. */
+  readonly loadedEcosystems: readonly string[];
+  /** Judges a package at `version` against this instance's rules. */
+  check(purlOrName: string, version: string, options?: CheckOptions): CheckResult;
+  /**
+   * Judges a package using a positional UTC reference day.
+   * @deprecated Use `check(purlOrName, version, { asOf })` instead.
+   */
+  check(purlOrName: string, version: string, asOf?: string): CheckResult;
+  /** Uses the PURL's version if present, or checks rules that cover every version. */
+  check(purlOrName: string, version?: string, options?: CheckOptions): CheckResult | VersionlessCheckResult;
+  /** Judges an iterable of components against this instance's rules. */
+  checkAll(items: Iterable<CheckAllItem>): CheckAllResult;
+  /** Returns the recommended replacement component for a deprecated package, or null. */
+  replacementFor(purl: string, version: string): string | null;
+  /** Returns lifecycle rules that apply to a component. */
+  rulesFor(purl: string, options?: RulesForOptions): Rule[];
+}
+
+const checkEventByLifecycle: Record<LifecycleEvent, CheckMatch["event"]> = {
+  deprecated: "deprecated",
+  "end-of-support": "unsupported",
+  "end-of-life": "end-of-life",
+  removed: "removed",
+  "scheduled-end-of-life": "scheduled",
+  "end-of-active-support": "scheduled",
+  "end-of-extended-support": "scheduled",
+};
+
+const statusPrecedence = lifecycleEventPrecedence.map((event) => checkEventByLifecycle[event]);
+
+function statusFromMatches(matches: readonly CheckMatch[]): CheckStatus {
+  if (matches.length === 0) return "ok";
+  return statusPrecedence.find((event) => matches.some((match) => match.event === event)) ?? matches[0]!.event;
+}
+
+function toCheckMatch(rule: RegistryV2Rule, version: string, asOf: string | undefined): CheckMatch {
+  const date = deadlineForVersion(rule, version) ?? null;
+  const match: CheckMatch = {
+    ruleId: rule.id,
+    event: checkEventByLifecycle[rule.event],
+    date,
+    daysLeft: asOf === undefined ? null : daysUntil(date, asOf),
+    replacement: rule.replacement ?? null,
+    sources: rule.sources,
+    reviewedAt: rule.provenance.reviewedAt,
+    confidence: confidenceOf(rule),
+  };
+  if (rule.replacements && rule.replacements.length > 0) {
+    match.replacements = rule.replacements;
+  }
+  return match;
+}
+
+/**
+ * Creates an isolated Ebb instance loaded with only the specified ecosystems.
+ */
+export function createEbb(options: CreateEbbOptions): EbbInstance {
+  if (!options || !Array.isArray(options.ecosystems)) {
+    throw new TypeError("createEbb requires an options object with an 'ecosystems' array.");
+  }
+
+  const loadedNames: string[] = [];
+  const allRules: RegistryV2Rule[] = [];
+  const versionIndex = new Map<string, RegistryV2Rule[]>();
+  const fullIndex = new Map<string, RegistryV2Rule[]>();
+
+  function indexRules(rulesList: readonly RegistryV2Rule[]) {
+    const mutableRules = [...rulesList];
+    compileRulesVers(mutableRules);
+    for (const rule of mutableRules) {
+      allRules.push(rule);
+      const identity = purlIdentity(rule.purl);
+      const fullBucket = fullIndex.get(identity);
+      if (fullBucket) fullBucket.push(rule);
+      else fullIndex.set(identity, [rule]);
+
+      if (isComponentRule(rule)) {
+        const verBucket = versionIndex.get(identity);
+        if (verBucket) verBucket.push(rule);
+        else versionIndex.set(identity, [rule]);
+      }
+    }
+  }
+
+  for (const input of options.ecosystems) {
+    if (typeof input === "string") {
+      loadedNames.push(input);
+      const rules = loadEcosystemSync(input);
+      indexRules(rules);
+    } else if (Array.isArray(input)) {
+      indexRules(input as RegistryV2Rule[]);
+      const first = (input as RegistryV2Rule[])[0];
+      if (first?.ecosystem) loadedNames.push(first.ecosystem);
+    } else if (input && typeof input === "object" && "rules" in input) {
+      const dataInput = input as EcosystemDataInput;
+      if (dataInput.ecosystem) loadedNames.push(dataInput.ecosystem);
+      indexRules(dataInput.rules);
+    }
+  }
+
+  const productCatalog: ProductRecord[] = productsFromRules(allRules);
+
+  function candidatesFor(purlOrName: string): { rules: readonly RegistryV2Rule[]; matchedVia?: "alias" } {
+    if (purlOrName.toLowerCase().startsWith("pkg:")) {
+      const identity = purlIdentity(parsePurl(normalizePurl(purlOrName)));
+      if (fullIndex.has(identity)) return { rules: versionIndex.get(identity) ?? [] };
+      const alias = registeredRuleAlias(identity);
+      return alias ? { rules: versionIndex.get(alias) ?? [], matchedVia: "alias" } : { rules: [] };
+    }
+    const ranked = rankProductsForName(purlOrName, productCatalog);
+    if (ranked.length === 0) return { rules: [] };
+    const widest = ranked[0] as ProductRecord;
+    if (ranked.length === 1 || widest.rules.length > (ranked[1] as ProductRecord).rules.length) {
+      return { rules: versionIndex.get(purlIdentity(widest.purl)) ?? [] };
+    }
+    return { rules: [] };
+  }
+
+  function instanceCheck(purlOrName: string, version: string, checkOptions?: CheckOptions | string): CheckResult;
+  function instanceCheck(
+    purlOrName: string,
+    version?: string,
+    checkOptions?: CheckOptions,
+  ): CheckResult | VersionlessCheckResult;
+  function instanceCheck(
+    purlOrName: string,
+    versionInput?: string,
+    checkOptions?: CheckOptions | string,
+  ): CheckResult | VersionlessCheckResult {
+    const effectiveAsOf = checkReferenceDay(checkOptions) ?? options.asOf;
+    if (effectiveAsOf !== undefined) daysUntil(null, effectiveAsOf);
+    const { rules: candidates, matchedVia } = candidatesFor(purlOrName);
+    const version = versionForCheck(purlOrName, versionInput);
+    if (version === undefined) return checkWithoutVersion(candidates, effectiveAsOf, matchedVia);
+    const normalised = resolveVersionForCheck(purlOrName, version);
+    const effectiveVersion = normalised === normalizeVersionInput(version) ? version : normalised;
+
+    const matches = orderMatches(
+      candidates
+        .filter((rule) => ruleMatchesVersion(rule, effectiveVersion, normalised))
+        .map((rule) => {
+          const match = toCheckMatch(rule, normalised, effectiveAsOf);
+          if (matchedVia) match.matchedVia = matchedVia;
+          return match;
+        }),
+    );
+
+    return {
+      schemaVersion: RESULT_SCHEMA_VERSION,
+      status: statusFromMatches(matches),
+      matches,
+      version,
+      ...(effectiveAsOf !== undefined ? { asOf: effectiveAsOf } : {}),
+      ...(candidates.length === 0 ? { coverage: "none" as const } : {}),
+    };
+  }
+
+  function instanceRulesFor(purl: string, rulesOptions?: RulesForOptions): Rule[] {
+    const identity = purlIdentity(parsePurl(normalizePurl(purl)));
+    const rules = fullIndex.get(identity) ?? fullIndex.get(registeredRuleAlias(identity) ?? identity) ?? [];
+    if (!rulesOptions?.event) return [...rules];
+    return rules.filter((rule) => rule.event === rulesOptions.event);
+  }
+
+  function instanceReplacementFor(purl: string, version: string): string | null {
+    const { matches } = instanceCheck(purl, version);
+    const match = matches.find((entry) => entry.replacement !== null && entry.replacement.trim() !== "");
+    if (!match || match.replacement === null) return null;
+    const formatted = formatReplacement(purl, match.ruleId, match.replacement);
+    return formatted === null || formatted.trim() === "" ? null : formatted;
+  }
+
+  function instanceCheckAll(items: Iterable<CheckAllItem>): CheckAllResult {
+    return checkAllWith(items, instanceCheck);
+  }
+
+  return {
+    loadedEcosystems: Object.freeze([...new Set(loadedNames)]),
+    check: instanceCheck,
+    checkAll: instanceCheckAll,
+    replacementFor: instanceReplacementFor,
+    rulesFor: instanceRulesFor,
+  };
+}

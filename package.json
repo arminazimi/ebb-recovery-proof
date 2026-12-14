@@ -1,0 +1,271 @@
+{
+  "name": "@velella/ebb",
+  "version": "0.2.4",
+  "description": "Evidence-backed lifecycle data for packages, runtimes, images and developer tools.",
+  "keywords": [
+    "end-of-life",
+    "software-lifecycle",
+    "dependency-management",
+    "sbom",
+    "open-data",
+    "mcp",
+    "model-context-protocol"
+  ],
+  "homepage": "https://velella.sh/ebb",
+  "bugs": {
+    "url": "https://github.com/velella-sh/ebb/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/velella-sh/ebb.git"
+  },
+  "license": "MIT",
+  "lifecycle": "./lifecycle.json",
+  "type": "module",
+  "bin": {
+    "ebb": "./dist/src/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "browser": "./dist/src/browser.js",
+      "worker": "./dist/src/browser.js",
+      "workerd": "./dist/src/browser.js",
+      "edge-light": "./dist/src/browser.js",
+      "import": "./dist/src/index.js",
+      "require": "./dist/src/cjs-error.cjs"
+    },
+    "./browser": {
+      "types": "./dist/src/browser.d.ts",
+      "import": "./dist/src/browser.js",
+      "default": "./dist/src/browser.js"
+    },
+    "./edge": {
+      "types": "./dist/src/browser.d.ts",
+      "import": "./dist/src/browser.js",
+      "default": "./dist/src/browser.js"
+    },
+    "./predict": {
+      "types": "./dist/src/predict.d.ts",
+      "import": "./dist/src/predict.js",
+      "default": "./dist/src/predict.js"
+    },
+    "./image-variants": {
+      "types": "./dist/src/image-variants.d.ts",
+      "import": "./dist/src/image-variants.js",
+      "default": "./dist/src/image-variants.js"
+    },
+    "./verify": {
+      "types": "./dist/src/verify.d.ts",
+      "import": "./dist/src/verify.js",
+      "default": "./dist/src/verify.js"
+    },
+    "./diff": {
+      "types": "./dist/src/diff.d.ts",
+      "import": "./dist/src/diff.js",
+      "default": "./dist/src/diff.js"
+    },
+    "./data-update": {
+      "types": "./dist/src/data-update.d.ts",
+      "import": "./dist/src/data-update.js",
+      "default": "./dist/src/data-update.js"
+    },
+    "./data/loader": {
+      "types": "./dist/src/data/loader.d.ts",
+      "import": "./dist/src/data/loader.js",
+      "default": "./dist/src/data/loader.js"
+    },
+    "./data/load": {
+      "types": "./dist/src/data/load.d.ts",
+      "import": "./dist/src/data/load.js",
+      "default": "./dist/src/data/load.js"
+    },
+    "./data/bundled-data": {
+      "types": "./dist/src/data/bundled-data.d.ts",
+      "import": "./dist/src/data/bundled-data.js",
+      "default": "./dist/src/data/bundled-data.js"
+    },
+    "./data/bundled-loader": {
+      "types": "./dist/src/data/bundled-loader.d.ts",
+      "import": "./dist/src/data/bundled-loader.js",
+      "default": "./dist/src/data/bundled-loader.js"
+    },
+    "./data/ecosystems": {
+      "types": "./dist/src/data/ecosystems.d.ts",
+      "import": "./dist/src/data/ecosystems.js",
+      "default": "./dist/src/data/ecosystems.js"
+    },
+    "./data/ecosystems/*": {
+      "types": "./dist/src/data/ecosystems/*.d.ts",
+      "import": "./dist/src/data/ecosystems/*.js",
+      "default": "./dist/src/data/ecosystems/*.js"
+    },
+    "./data/*": {
+      "types": "./dist/src/data/ecosystems/*.d.ts",
+      "import": "./dist/src/data/ecosystems/*.js",
+      "default": "./dist/src/data/ecosystems/*.js"
+    },
+    "./create": {
+      "types": "./dist/src/create.d.ts",
+      "import": "./dist/src/create.js",
+      "default": "./dist/src/create.js"
+    },
+    "./registry/*": "./registry/*",
+    "./compat": {
+      "types": "./dist/src/compat.d.ts",
+      "import": "./dist/src/compat.js",
+      "default": "./dist/src/compat.js"
+    },
+    "./sbom": {
+      "types": "./dist/src/sbom/index.d.ts",
+      "import": "./dist/src/sbom/index.js",
+      "default": "./dist/src/sbom/index.js"
+    },
+    "./cle": {
+      "types": "./dist/src/cle/index.d.ts",
+      "import": "./dist/src/cle/index.js",
+      "default": "./dist/src/cle/index.js"
+    },
+    "./openeox": {
+      "types": "./dist/src/openeox/index.d.ts",
+      "import": "./dist/src/openeox/index.js",
+      "default": "./dist/src/openeox/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/src/mcp/index.d.ts",
+      "import": "./dist/src/mcp/index.js",
+      "default": "./dist/src/mcp/index.js"
+    },
+    "./mcp/*": null,
+    "./pick-version": null,
+    "./*": {
+      "types": "./dist/src/*.d.ts",
+      "import": "./dist/src/*.js",
+      "default": "./dist/src/*.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lifecycle.json",
+    "server.json",
+    "dist/src",
+    "data",
+    "conformance",
+    "!conformance/adapters/*.ts",
+    "dist/conformance/adapters",
+    "!dist/conformance/**/*.d.ts",
+    "!dist/conformance/adapters/distribution-js.js",
+    "!conformance/distribution-vector.schema.json",
+    "!conformance/fixtures/distribution/",
+    "!conformance/vectors/distribution.json",
+    "!conformance/requirements.json",
+    "!conformance/vectors/declaration.json",
+    "!conformance/vectors/sbom.json",
+    "!dist/conformance/adapters/sbom-js.js",
+    "registry",
+    "schemas",
+    "skills",
+    "llms.txt",
+    "llms-full.txt",
+    "LICENSE",
+    "LICENSE-DATA",
+    "ATTRIBUTION.md",
+    "!registry/declared.json",
+    "!registry/sources.lock.json",
+    "!**/*.map",
+    "!dist/*.txt",
+    "!schemas/declared.v1.schema.json",
+    "!schemas/deprecations.json",
+    "!schemas/deprecations.v1.schema.json",
+    "!schemas/eval-task.v1.schema.json",
+    "!schemas/source-heal.v1.schema.json",
+    "!schemas/source-report.v1.schema.json",
+    "!schemas/vendor/cyclonedx-*",
+    "!schemas/vendor/cle-1.0.0.schema.json",
+    "!conformance/vectors/cle.json",
+    "!schemas/lifecycle/"
+  ],
+  "scripts": {
+    "build": "tsc -b tsconfig.json && node dist/tools/build-ecosystem-modules.js --link-built && node dist/tools/annotate-jsr-types.js && node dist/tools/site-data/pack-routes.js && node dist/tools/conformance-validator.js",
+    "build:ecosystems": "node dist/tools/build-ecosystem-modules.js",
+    "build:llms": "npm run build --silent && node dist/tools/build-llms.js",
+    "build:static-api": "npm run build --silent && node dist/tools/static-api/index.js",
+    "schema:evolution": "npm run build --silent && node dist/tools/schema-evolution/check.js",
+    "site-data": "npm run build --silent && node dist/tools/site-data/index.js",
+    "eval:agents": "npm run build --silent && node dist/tools/eval-agents.js",
+    "test": "npm run build --silent && node --test \"dist/tests/**/*.test.js\"",
+    "test:coverage": "npm run build --silent && mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-exclude=\"dist/tests/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"dist/tests/**/*.test.js\"",
+    "coverage:badge": "node dist/tools/coverage-badge.js coverage/lcov.info coverage/coverage.json",
+    "badges": "npm run build --silent && node dist/tools/badges.js",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "api": "npm run build --silent && mkdir -p api && api-extractor run --local",
+    "api:check": "npm run build --silent && api-extractor run --print-api-report-diff",
+    "lint:rules": "npm run build --silent && node dist/tools/changed-rules.js --all",
+    "check": "npm run format:check && npm test && node dist/tools/changed-rules.js --upstream",
+    "bench": "npm run build --silent && node --input-type=module -e \"import { runAllBenchmarks } from './bench/run.ts'; runAllBenchmarks();\" && node dist/tools/mcp-start-ci-check.js",
+    "bench:scale": "npm run build --silent && node dist/bench/scale.bench.js",
+    "check:sources": "npm run build --silent && node dist/tools/check-sources.js",
+    "check:links": "npm run build --silent && node dist/tools/markdown.js --check-internal",
+    "archive:sources": "npm run build --silent && node dist/tools/archive-sources.js",
+    "refresh:cli-time-golden": "npm run build --silent && node dist/tools/refresh-cli-time-golden.js",
+    "pack:release": "node dist/tools/pack-minify.js",
+    "size": "npm run build --silent && node dist/tools/size.js",
+    "build:data-bundle": "npm run build --silent && node dist/tools/build-data-bundle.js",
+    "check:rules": "npm run lint:rules",
+    "new-rule": "npm run build --silent && node dist/tools/new-rule.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "ebb": {
+    "sizeBudget": 33554432,
+    "npmSize": {
+      "overhead": {
+        "packed": 550000,
+        "unpacked": 2200000
+      },
+      "perRule": {
+        "registry-flag": {
+          "packed": 360,
+          "unpacked": 4700,
+          "maxRuleBytes": 100000
+        },
+        "vendor-page": {
+          "packed": 480,
+          "unpacked": 5500,
+          "maxRuleBytes": 8000
+        }
+      }
+    },
+    "siteDataBudget": 22649216,
+    "staticApiBudgets": {
+      "indexGzip": 184320,
+      "searchGzip": 56320,
+      "allGzip": 550000
+    }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@microsoft/api-extractor": "^7.60.2",
+    "@types/node": "^24.0.0",
+    "ajv": "^8.20.0",
+    "esbuild": "^0.28.2",
+    "miniflare": "^4.20260730.0",
+    "playwright": "^1.65.0",
+    "typescript": "^5.9.0",
+    "yaml": "^2.9.1"
+  },
+  "overrides": {
+    "minimatch": "^11.0.10",
+    "undici": "^7.30.2",
+    "miniflare": {
+      "sharp": "0.35.5",
+      "ws": "8.23.1"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "mcpName": "io.github.velella-sh/ebb"
+}

@@ -1,0 +1,19 @@
+name: Lifecycle importers
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  draft:
+    name: draft (proof-transient)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Draft rules from the source
+        env:
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$ATTEMPT" = 1 ]; then
+            echo "::error::Error: fetch failed ECONNRESET reading the source"
+            exit 1
+          fi
+          echo "source read succeeded on attempt $ATTEMPT"

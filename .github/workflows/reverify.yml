@@ -1,0 +1,25 @@
+name: Reverify lifecycle data
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  draft:
+    name: draft (proof-known)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Restore the scan checkpoint
+        id: checkpoint
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: checkpoint
+          key: ranked-scan-v1-proof-known-stale
+      - name: Draft rules from the source
+        env:
+          HIT: ${{ steps.checkpoint.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" = true ]; then
+            echo "::error::Error: checkpoint key does not match the selection; cache is stale"
+            exit 1
+          fi
+          echo "no stale checkpoint; scan succeeded"

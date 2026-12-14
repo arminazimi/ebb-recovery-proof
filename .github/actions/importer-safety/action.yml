@@ -1,0 +1,35 @@
+name: Apply lifecycle importer safety policy
+description: Budget and verify one source observation and persist its safety state
+inputs:
+  importer:
+    description: Registered importer ID
+    required: true
+  directory:
+    description: Directory containing the source observation
+    required: true
+  persist-state:
+    description: Persist the safety state after a complete importer observation
+    default: "true"
+outputs:
+  decision:
+    description: Candidate, clean, hold or skipped
+    value: ${{ steps.policy.outputs.decision }}
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup
+    - id: policy
+      shell: bash
+      env:
+        IMPORTER: ${{ inputs.importer }}
+        STATE_DIR: ${{ inputs.directory }}
+        PERSIST_STATE: ${{ inputs.persist-state }}
+      run: |
+        bash tools/safety/state.sh read "$IMPORTER" "$STATE_DIR"
+        npm run build --silent
+        node dist/tools/safety/importer.js "$IMPORTER" "$STATE_DIR" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+        if [[ "$PERSIST_STATE" == true ]]; then
+          bash tools/safety/state.sh write "$IMPORTER" "$STATE_DIR"
+        fi
+        decision=$(cat "$STATE_DIR/decision" 2>/dev/null || echo skipped)
+        echo "decision=$decision" >> "$GITHUB_OUTPUT"

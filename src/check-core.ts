@@ -1,0 +1,440 @@
+import { fullRule, verdictReaders } from "./packed/verdict-rules.js";
+/**
+ * `check(purlOrName, version, asOf?)`: one answer for a component's lifecycle status.
+ * The result type stays small so a later stable model can extend it without breaking callers.
+ */
+
+import { BUNDLED_ECOSYSTEMS } from "./data/ecosystems.js";
+import { getDataLoader, getDataLoaderVersion, loadEcosystemSync, ruleEcosystems } from "./data/load.js";
+import { productsFromRules, productVersionScopeCount, rankProductsForName } from "./product-name.js";
+import type { ProductRecord } from "./product-name.js";
+import { registeredRuleAlias } from "./purl-alias.js";
+import { normalizePurl, parsePurl, purlIdentity } from "./purl.js";
+import { deadlineForVersion, isComponentRule, lifecycleEventPrecedence } from "./registry.js";
+import type { LifecycleEvent, RegistryV2Rule } from "./registry.js";
+import { confidenceOf } from "./confidence.js";
+import {
+  daysLeft as daysUntil,
+  RESULT_SCHEMA_VERSION,
+  type Result,
+  type ResultEvent,
+  type ResultMatch,
+  type ResultStatus,
+} from "./result.js";
+import { getCompiledVers } from "./vers/compile.js";
+import { VersError, versContains } from "./vers.js";
+
+/** Thrown when a product name is unknown or matches more than one package. */
+export class CheckError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CheckError";
+  }
+}
+
+/** A lifecycle verdict, or `ok` when no rule matches. */
+export type CheckStatus = ResultStatus;
+
+/** The event on a matching rule, which is any verdict except `ok`. */
+export type CheckEvent = ResultEvent;
+
+/** One lifecycle rule that matches the component version. */
+export type CheckMatch = ResultMatch;
+
+/** Lifecycle status, matching rules, and the original version string. */
+export type CheckResult = Result;
+
+/** An answer for a component whose version is unknown. */
+export interface VersionlessCheckResult {
+  /** A proven lifecycle verdict, a request for a version, or no component rules. */
+  status: Exclude<CheckStatus, "ok"> | "version-dependent" | "no-data";
+  /** Null because neither the caller nor the PURL supplies a version. */
+  version: null;
+  /** Confirmed matches whose rules cover every version. */
+  matches: CheckMatch[];
+  /** Possible rules when a version is required to resolve the verdict. */
+  candidateRuleIds?: string[];
+  /** UTC reference day, when supplied. */
+  asOf?: string;
+}
+
+/** Options for evaluating components against the current lifecycle rules. */
+export interface CheckOptions {
+  /** UTC calendar day (YYYY-MM-DD) for deadline countdowns. */
+  asOf?: string;
+}
+
+/** @internal Resolve the old positional day and the options object to the same input. */
+export function checkReferenceDay(options?: CheckOptions | string): string | undefined {
+  return typeof options === "object" && options !== null ? options.asOf : options;
+}
+
+/** @internal Only resolve an embedded version when no explicit version was supplied. */
+export function versionForCheck(purlOrName: string, version?: string): string | undefined {
+  if (version !== undefined || !purlOrName.toLowerCase().startsWith("pkg:")) return version;
+  return parsePurl(normalizePurl(purlOrName)).version;
+}
+
+/**
+ * Trims whitespace, drops a leading `v`, and strips build metadata (`+…`)
+ * so common spellings compare the same. Does not change `versContains`.
+ */
+export function normalizeVersionInput(version: string): string {
+  let value = version.trim();
+  if (value.startsWith("v") || value.startsWith("V")) value = value.slice(1);
+  const plus = value.indexOf("+");
+  if (plus !== -1) value = value.slice(0, plus);
+  return value;
+}
+
+let rulesByIdentity: Map<string, RegistryV2Rule[]> | undefined;
+let allRulesByIdentity: Map<string, RegistryV2Rule[]> | undefined;
+const loadedEcosystems = new Set<string>();
+const allIndexedRules: RegistryV2Rule[] = [];
+/** Product catalog for bare-name resolution (same shape lookup builds). */
+let productCatalog: ProductRecord[] | undefined;
+/** The active data loader version sequence the current index was built from. */
+let indexedVersion = -1;
+const fullBuckets = new WeakMap<readonly RegistryV2Rule[], readonly RegistryV2Rule[]>();
+
+function fullBucket(bucket: readonly RegistryV2Rule[]): readonly RegistryV2Rule[] {
+  let rules = fullBuckets.get(bucket);
+  // A bucket can still grow as other ecosystems are indexed.
+  if (!rules || rules.length !== bucket.length) {
+    rules = bucket.map(fullRule);
+    fullBuckets.set(bucket, rules);
+  }
+  return rules;
+}
+
+function pushRule(index: Map<string, RegistryV2Rule[]>, identity: string, rule: RegistryV2Rule): void {
+  const bucket = index.get(identity);
+  if (bucket) bucket.push(rule);
+  else index.set(identity, [rule]);
+}
+
+/**
+ * Ensures that the requested ecosystems have been loaded and added to the active index.
+ * Only reads and validates ecosystems that have not yet been loaded.
+ */
+function ensureEcosystemsLoaded(ecosystems: Iterable<string>): void {
+  const version = getDataLoaderVersion();
+  if (indexedVersion !== version) {
+    rulesByIdentity = new Map();
+    allRulesByIdentity = new Map();
+    allIndexedRules.length = 0;
+    loadedEcosystems.clear();
+    productCatalog = undefined;
+    indexedVersion = version;
+  }
+  rulesByIdentity ??= new Map();
+  allRulesByIdentity ??= new Map();
+
+  let addedNew = false;
+  for (const ecosystem of ecosystems) {
+    if (loadedEcosystems.has(ecosystem)) continue;
+    const rules = verdictReaders.get(getDataLoader())?.(ecosystem) ?? loadEcosystemSync(ecosystem);
+    loadedEcosystems.add(ecosystem);
+    addedNew = true;
+    for (const rule of rules) {
+      allIndexedRules.push(rule);
+      const identity = purlIdentity(rule.purl);
+      pushRule(allRulesByIdentity, identity, rule);
+      if (isComponentRule(rule)) pushRule(rulesByIdentity, identity, rule);
+    }
+  }
+  if (addedNew) {
+    productCatalog = undefined;
+  }
+}
+
+/**
+ * Active registries indexed by canonical package identity (`purlIdentity`), plus the product
+ * catalog used for bare names. Uses {@link getActiveDataSync} so downloaded, verified data
+ * participates the same way as in `lookup` / `bundledRules()`, while `check` stays synchronous
+ * and offline (local files only).
+ * @internal
+ */
+export function rulesIndex(): Map<string, RegistryV2Rule[]> {
+  ensureEcosystemsLoaded(BUNDLED_ECOSYSTEMS);
+  return new Map([...rulesByIdentity!].map(([key, rules]) => [key, rules.map(fullRule)]));
+}
+
+/**
+ * Returns every rule registered for a canonical `identity` (`purlIdentity`), including
+ * symbol-level rules, from the active-data index shared with {@link check}.
+ * @internal Shared with `rulesFor`.
+ */
+export function resolveAllRulesForIdentity(identity: string): readonly RegistryV2Rule[] {
+  const alias = registeredRuleAlias(identity);
+  ensureEcosystemsLoaded(ruleEcosystems(identity, alias));
+  return fullBucket(allRulesByIdentity?.get(identity) ?? allRulesByIdentity?.get(alias ?? identity) ?? []);
+}
+
+/**
+ * Map a bare product name to its purl with lookup's alias table and ranking. A clear widest
+ * match wins; a tie on version scope count stays ambiguous and throws.
+ */
+function resolveProductName(name: string): string {
+  ensureEcosystemsLoaded(BUNDLED_ECOSYSTEMS);
+  productCatalog ??= productsFromRules(allIndexedRules);
+  const ranked = rankProductsForName(name, productCatalog);
+  if (ranked.length === 0) throw new CheckError(`Unknown product "${name}".`);
+  const widest = ranked[0] as ProductRecord;
+  if (ranked.length === 1 || productVersionScopeCount(widest) > productVersionScopeCount(ranked[1] as ProductRecord)) {
+    return widest.purl;
+  }
+  throw new CheckError(
+    `Ambiguous product name "${name}". Matches: ${ranked.map((product) => `"${product.purl}"`).join(", ")}.`,
+  );
+}
+
+/**
+ * Every version-level lifecycle rule that could apply to `purlOrName`, before version matching.
+ * A `pkg:…` input is parsed and normalised like lookup; a bare name uses lookup's alias and
+ * ranking helpers. Unknown purls return an empty list; unknown or ambiguous names throw;
+ * invalid purls throw.
+ */
+export function resolveCandidateRules(purlOrName: string): readonly RegistryV2Rule[] {
+  return verdictCandidates(purlOrName).rules.map(fullRule);
+}
+
+/** Common lookup for direct and aliased results. @internal */
+export function checkCandidates(purlOrName: string): { rules: readonly RegistryV2Rule[]; matchedVia?: "alias" } {
+  const result = verdictCandidates(purlOrName);
+  return { ...result, rules: result.rules.map(fullRule) };
+}
+
+function verdictCandidates(purlOrName: string): { rules: readonly RegistryV2Rule[]; matchedVia?: "alias" } {
+  if (purlOrName.toLowerCase().startsWith("pkg:")) {
+    // User-typed PURLs may need recommended remediation (e.g. mixed-case qualifier keys).
+    const identity = purlIdentity(parsePurl(normalizePurl(purlOrName)));
+    const alias = registeredRuleAlias(identity);
+    ensureEcosystemsLoaded(ruleEcosystems(identity, alias));
+    const direct = rulesByIdentity?.get(identity);
+    if (direct) return { rules: direct };
+    return alias && !allRulesByIdentity?.has(identity)
+      ? { rules: rulesByIdentity?.get(alias) ?? [], matchedVia: "alias" }
+      : { rules: [] };
+  }
+  const identity = purlIdentity(resolveProductName(purlOrName));
+  return { rules: rulesByIdentity?.get(identity) ?? [] };
+}
+
+/** Registry events use longer names; the check result keeps the short forms from the signature. */
+const checkEventByLifecycle: Record<LifecycleEvent, CheckEvent> = {
+  deprecated: "deprecated",
+  "end-of-support": "unsupported",
+  "end-of-life": "end-of-life",
+  removed: "removed",
+  "scheduled-end-of-life": "scheduled",
+  "end-of-active-support": "scheduled",
+  "end-of-extended-support": "scheduled",
+};
+
+/** Most serious event first — shared by `status` and match ordering. */
+const statusPrecedence: readonly CheckEvent[] = lifecycleEventPrecedence.map((event) => checkEventByLifecycle[event]);
+
+/** Schemes whose versions keep `+`, `~`, and epochs that {@link normalizeVersionInput} would remove. */
+const RAW_VERSION_SCHEMES: ReadonlySet<string> = new Set(["pypi", "deb", "rpm", "apk"]);
+
+/** @internal Match with the rule's scheme, retaining significant PEP 440 local labels and distro revisions. */
+export function ruleMatchesVersion(rule: RegistryV2Rule, version: string, normalizedVersion: string): boolean {
+  const range = getCompiledVers(rule);
+  return versContains(range, RAW_VERSION_SCHEMES.has(range.scheme) ? version : normalizedVersion);
+}
+
+/** Reject empty / whitespace-only input before any range compare. */
+function requireVersionInput(version: string): string {
+  const normalised = normalizeVersionInput(version);
+  if (!normalised) throw new VersError(`Invalid version "${version}".`);
+  return normalised;
+}
+
+const SHA_MAP_PATH = "registry/github-actions-shas.json";
+const COMMIT_SHA = /^[0-9a-f]{40}$/i;
+
+interface ShaMapDocument {
+  actions?: Record<string, Record<string, string>>;
+}
+
+let shaMapCache: Record<string, Record<string, string>> | null | undefined;
+let shaMapVersion = -1;
+
+function getShaMap(): Record<string, Record<string, string>> | undefined {
+  const version = getDataLoaderVersion();
+  if (shaMapVersion !== version) {
+    shaMapCache = undefined;
+    shaMapVersion = version;
+  }
+  if (shaMapCache !== undefined) return shaMapCache ?? undefined;
+  try {
+    const raw = getDataLoader().readSync?.(SHA_MAP_PATH) as ShaMapDocument | undefined;
+    shaMapCache = raw && typeof raw === "object" && raw.actions && typeof raw.actions === "object" ? raw.actions : null;
+  } catch {
+    shaMapCache = null;
+  }
+  return shaMapCache ?? undefined;
+}
+
+/**
+ * Normalizes `version` and resolves a 40-character GitHub commit SHA to a verified release
+ * version via the active SHA map, or throws {@link VersError} when no mapping exists.
+ * @internal Shared with `asOf` and `createEbb`.
+ */
+export function resolveVersionForCheck(purlOrName: string, version: string): string {
+  const normalised = requireVersionInput(version);
+  if (!COMMIT_SHA.test(normalised) || !purlOrName.toLowerCase().startsWith("pkg:")) {
+    return normalised;
+  }
+  const parsed = parsePurl(normalizePurl(purlOrName));
+  if ((parsed.type !== "github" && parsed.type !== "githubactions") || !parsed.namespace || !parsed.name) {
+    return normalised;
+  }
+  const repo = `${parsed.namespace}/${parsed.name}`.toLowerCase();
+  const tag = getShaMap()?.[repo]?.[normalised.toLowerCase()];
+  if (!tag) {
+    throw new VersError(`Commit SHA "${normalised}" for "${repo}" has no verified release tag mapping.`);
+  }
+  return requireVersionInput(tag);
+}
+
+/** @internal Returns a month-precision lifecycle deadline when declared by the rule. */
+export function endOfLifeMonthFromRule(rule: RegistryV2Rule): string | undefined {
+  for (const [key, value] of Object.entries(rule)) {
+    if (!key.startsWith("x-") || typeof value !== "object" || value === null) continue;
+    const month = (value as Record<string, unknown>).endOfLifeMonth;
+    if (typeof month === "string" && /^\d{4}-\d{2}$/.test(month)) return month;
+  }
+  return undefined;
+}
+
+function toCheckMatch(
+  rule: RegistryV2Rule,
+  date: string | null,
+  asOf: string | undefined,
+  matchedVia?: "alias",
+): CheckMatch {
+  rule = fullRule(rule);
+  const endOfLifeMonth = endOfLifeMonthFromRule(rule);
+  const match: CheckMatch = {
+    ruleId: rule.id,
+    ...(matchedVia ? { matchedVia } : {}),
+    event: checkEventByLifecycle[rule.event],
+    date,
+    // Without an explicit asOf there is no clock-free countdown; leave daysLeft null.
+    daysLeft: asOf === undefined ? null : daysUntil(date, asOf),
+    replacement: rule.replacement ?? null,
+    sources: rule.sources,
+    reviewedAt: rule.provenance.reviewedAt,
+    confidence: confidenceOf(rule),
+  };
+  if (endOfLifeMonth !== undefined) {
+    match.datePrecision = "month";
+  }
+  if (rule.replacements && rule.replacements.length > 0) {
+    match.replacements = rule.replacements;
+  }
+  return match;
+}
+
+export function statusFromMatches(matches: readonly CheckMatch[]): CheckStatus {
+  if (matches.length === 0) return "ok";
+  return statusPrecedence.find((event) => matches.some((match) => match.event === event)) ?? matches[0]!.event;
+}
+
+/**
+ * Most serious event first ({@link lifecycleEventPrecedence}), then earliest
+ * date; undated rules sort after dated ones. Equal keys keep input order.
+ */
+export function orderMatches(matches: readonly CheckMatch[]): CheckMatch[] {
+  return matches
+    .map((match, index) => ({ match, index }))
+    .sort((a, b) => {
+      const byEvent = statusPrecedence.indexOf(a.match.event) - statusPrecedence.indexOf(b.match.event);
+      if (byEvent !== 0) return byEvent;
+      if (a.match.date === null && b.match.date === null) return a.index - b.index;
+      if (a.match.date === null) return 1;
+      if (b.match.date === null) return -1;
+      if (a.match.date < b.match.date) return -1;
+      if (a.match.date > b.match.date) return 1;
+      return a.index - b.index;
+    })
+    .map(({ match }) => match);
+}
+
+/** @internal Check only universal component rules when no version can be evaluated. */
+export function checkWithoutVersion(
+  candidates: readonly RegistryV2Rule[],
+  asOf: string | undefined,
+  matchedVia?: "alias",
+): VersionlessCheckResult {
+  const context = { version: null, ...(asOf !== undefined ? { asOf } : {}) };
+  const matches = orderMatches(
+    candidates
+      .filter((rule) => getCompiledVers(rule).all)
+      .map((rule) =>
+        toCheckMatch(rule, rule["x-release-line-deadlines"] ? null : (rule.deadline ?? null), asOf, matchedVia),
+      ),
+  );
+  const status = statusFromMatches(matches);
+  if (status !== "ok") return { ...context, status, matches };
+  if (candidates.length === 0) return { ...context, status: "no-data", matches };
+  return { ...context, status: "version-dependent", matches, candidateRuleIds: candidates.map((rule) => rule.id) };
+}
+
+/**
+ * Judges a package at `version` against the active lifecycle rules. Offline; no network.
+ * Synchronous: reads active data via {@link getActiveDataSync}, so the first call can block
+ * the event loop while the data file is read; later calls use the cached index.
+ * `purlOrName` may be a package URL or a product name (`"node"`, `"left-pad"`). Bare names
+ * use the same alias table and ranking as lookup; a tie on rule count throws {@link CheckError}.
+ * Uses the same verified download-or-bundled set as lookup once that data is active.
+ * Keeps every candidate whose version range contains the normalised version,
+ * ordered by event seriousness then deadline.
+ * Unknown purls and known packages with no matching rule return `status: "ok"` and
+ * `matches: []`. Unknown or ambiguous product names throw {@link CheckError}.
+ * The result keeps the original `version`. Pass `asOf` (`YYYY-MM-DD`) to measure
+ * `daysLeft` on each match; omit it to keep the two-argument contract (`daysLeft` is then
+ * always `null`, and `asOf` is omitted from the result). An invalid `asOf` throws.
+ * @deprecated Import `check` from `@velella/ebb` instead. Subpath imports will be removed in 1.0.
+ */
+export function check(purlOrName: string, version: string, asOf?: string): CheckResult;
+/** @deprecated Import `check` from `@velella/ebb` instead. Subpath imports will be removed in 1.0. */
+export function check(purlOrName: string, version?: string, asOf?: string): CheckResult | VersionlessCheckResult;
+export function check(purlOrName: string, versionInput?: string, asOf?: string): CheckResult | VersionlessCheckResult {
+  // Validate asOf even when no rule matches, so callers never see an unchecked day.
+  if (asOf !== undefined) daysUntil(null, asOf);
+  const { rules: candidates, matchedVia } = verdictCandidates(purlOrName);
+  const version = versionForCheck(purlOrName, versionInput);
+  if (version === undefined) return checkWithoutVersion(candidates, asOf, matchedVia);
+  const normalised = resolveVersionForCheck(purlOrName, version);
+  const effectiveVersion = normalised === normalizeVersionInput(version) ? version : normalised;
+  const matchingRules = candidates.filter((rule) => ruleMatchesVersion(rule, effectiveVersion, normalised));
+  const extRule = matchingRules.find((rule) => rule.event === "end-of-extended-support");
+  const extendedSupportUntil = extRule?.deadline;
+  const matches = orderMatches(
+    matchingRules.map((rule) => toCheckMatch(rule, deadlineForVersion(rule, normalised) ?? null, asOf, matchedVia)),
+  );
+  let status = statusFromMatches(matches);
+  if (extendedSupportUntil) {
+    if (asOf !== undefined) {
+      if (asOf >= extendedSupportUntil) {
+        status = "end-of-life";
+      } else if (status === "end-of-life") {
+        status = "unsupported";
+      }
+    } else if (status === "end-of-life") {
+      status = "unsupported";
+    }
+  }
+  return {
+    schemaVersion: RESULT_SCHEMA_VERSION,
+    status,
+    matches,
+    version,
+    ...(asOf !== undefined ? { asOf } : {}),
+    ...(extendedSupportUntil !== undefined ? { extendedSupportUntil } : {}),
+    ...(candidates.length === 0 ? { coverage: "none" as const } : {}),
+  };
+}

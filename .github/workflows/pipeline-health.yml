@@ -53,7 +53,7 @@ jobs:
           git add metrics/pipeline docs/data-releases.md
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m 'Record pipeline health'
-          git push --force-with-lease origin "HEAD:refs/heads/$branch"
+          git push --force origin "HEAD:refs/heads/$branch"
           if ! gh pr view "$branch" --repo "$GITHUB_REPOSITORY" --json state --jq .state | grep -qx OPEN; then
             gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
               --title 'Record pipeline health' \

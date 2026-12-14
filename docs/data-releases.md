@@ -22,10 +22,11 @@ Week ending 2026-12-14, built from the GitHub Actions runs API and importer outp
 | Pipeline | Runs | Success | Reruns | Median seconds |
 | --- | ---: | ---: | ---: | ---: |
 | importers.yml | 2 | 50% | 1 | 11 |
-| reverify.yml | 2 | 50% | 1 | 11 |
-| seed.yml | 1 | 100% | 0 | 10 |
+| pipeline-health.yml | 2 | 50% | 0 | 36 |
+| reverify.yml | 4 | 75% | 2 | 11 |
+| seed.yml | 3 | 100% | 0 | 9 |
 
-Automatic fixes this week: 0.
+Automatic fixes this week: 1.
 
 Importers switched off:
 

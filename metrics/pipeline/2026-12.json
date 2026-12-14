@@ -62,10 +62,76 @@
       "attempt": 1,
       "event": "workflow_dispatch",
       "startedAt": "2026-12-14T15:04:49.000Z",
+      "status": "completed",
+      "conclusion": "success",
+      "durationSeconds": 36,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49316923732"
+    },
+    {
+      "workflow": "seed.yml",
+      "runId": 49317805216,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T15:08:49.000Z",
+      "status": "completed",
+      "conclusion": "success",
+      "durationSeconds": 9,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49317805216"
+    },
+    {
+      "workflow": "seed.yml",
+      "runId": 49318010311,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T15:09:44.000Z",
+      "status": "completed",
+      "conclusion": "success",
+      "durationSeconds": 9,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49318010311"
+    },
+    {
+      "workflow": "reverify.yml",
+      "runId": 49317927144,
+      "attempt": 2,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T15:09:58.000Z",
+      "status": "completed",
+      "conclusion": "success",
+      "durationSeconds": 12,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49317927144"
+    },
+    {
+      "workflow": "reverify.yml",
+      "runId": 49318170655,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T15:10:27.000Z",
+      "status": "completed",
+      "conclusion": "success",
+      "durationSeconds": 9,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49318170655"
+    },
+    {
+      "workflow": "pipeline-health.yml",
+      "runId": 49318236031,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T15:10:45.000Z",
+      "status": "completed",
+      "conclusion": "failure",
+      "durationSeconds": 35,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49318236031"
+    },
+    {
+      "workflow": "pipeline-health.yml",
+      "runId": 49318538036,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T15:12:08.000Z",
       "status": "in_progress",
       "conclusion": null,
       "durationSeconds": 5,
-      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49316923732"
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49318538036"
     }
   ]
 }

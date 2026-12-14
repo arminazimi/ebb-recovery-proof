@@ -1,0 +1,71 @@
+{
+  "month": "2026-12",
+  "runs": [
+    {
+      "workflow": "seed.yml",
+      "runId": 49314972040,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T14:55:37.000Z",
+      "status": "completed",
+      "conclusion": "success",
+      "durationSeconds": 10,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49314972040"
+    },
+    {
+      "workflow": "importers.yml",
+      "runId": 49315175841,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T14:56:35.000Z",
+      "status": "completed",
+      "conclusion": "failure",
+      "durationSeconds": 9,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49315175841"
+    },
+    {
+      "workflow": "reverify.yml",
+      "runId": 49315184502,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T14:56:37.000Z",
+      "status": "completed",
+      "conclusion": "failure",
+      "durationSeconds": 10,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49315184502"
+    },
+    {
+      "workflow": "reverify.yml",
+      "runId": 49315616135,
+      "attempt": 2,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T14:59:18.000Z",
+      "status": "completed",
+      "conclusion": "success",
+      "durationSeconds": 11,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49315616135"
+    },
+    {
+      "workflow": "importers.yml",
+      "runId": 49315608400,
+      "attempt": 2,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T15:04:20.000Z",
+      "status": "completed",
+      "conclusion": "success",
+      "durationSeconds": 11,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49315608400"
+    },
+    {
+      "workflow": "pipeline-health.yml",
+      "runId": 49316923732,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "startedAt": "2026-12-14T15:04:49.000Z",
+      "status": "in_progress",
+      "conclusion": null,
+      "durationSeconds": 5,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/49316923732"
+    }
+  ]
+}

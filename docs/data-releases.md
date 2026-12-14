@@ -13,3 +13,21 @@ list:
 ---
 
 Follow signed data releases by [RSS](https://velella.sh/ebb/feed.xml) or [Atom](https://velella.sh/ebb/atom.xml).
+
+<!-- pipeline-health:start -->
+## Pipeline health
+
+Week ending 2026-12-14, built from the GitHub Actions runs API and importer output.
+
+| Pipeline | Runs | Success | Reruns | Median seconds |
+| --- | ---: | ---: | ---: | ---: |
+| importers.yml | 2 | 50% | 1 | 11 |
+| reverify.yml | 2 | 50% | 1 | 11 |
+| seed.yml | 1 | 100% | 0 | 10 |
+
+Automatic fixes this week: 0.
+
+Importers switched off:
+
+- None.
+<!-- pipeline-health:end -->

@@ -1,5 +1,5 @@
 {
-  "weekEnding": "2026-12-14",
+  "weekEnding": "2026-12-19",
   "pipelines": [
     {
       "workflow": "importers.yml",
@@ -10,10 +10,10 @@
     },
     {
       "workflow": "pipeline-health.yml",
-      "runs": 2,
-      "successRate": 50,
+      "runs": 4,
+      "successRate": 75,
       "reruns": 0,
-      "medianSeconds": 36
+      "medianSeconds": 35
     },
     {
       "workflow": "reverify.yml",

@@ -251,7 +251,7 @@
     "@types/node": "^24.0.0",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
-    "miniflare": "^4.20260730.0",
+    "miniflare": "^5.20261216.0",
     "playwright": "^1.65.0",
     "typescript": "^5.9.0",
     "yaml": "^2.9.1"

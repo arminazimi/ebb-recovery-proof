@@ -1,33 +1,12 @@
 {
-  "weekEnding": "2026-12-14",
+  "weekEnding": "2026-12-26",
   "pipelines": [
-    {
-      "workflow": "importers.yml",
-      "runs": 2,
-      "successRate": 50,
-      "reruns": 1,
-      "medianSeconds": 11
-    },
     {
       "workflow": "pipeline-health.yml",
       "runs": 2,
-      "successRate": 50,
-      "reruns": 0,
-      "medianSeconds": 36
-    },
-    {
-      "workflow": "reverify.yml",
-      "runs": 4,
-      "successRate": 75,
-      "reruns": 2,
-      "medianSeconds": 11
-    },
-    {
-      "workflow": "seed.yml",
-      "runs": 3,
       "successRate": 100,
       "reruns": 0,
-      "medianSeconds": 9
+      "medianSeconds": 31
     }
   ],
   "automaticFixes": 1,

@@ -17,14 +17,11 @@ Follow signed data releases by [RSS](https://velella.sh/ebb/feed.xml) or [Atom](
 <!-- pipeline-health:start -->
 ## Pipeline health
 
-Week ending 2026-12-14, built from the GitHub Actions runs API and importer output.
+Week ending 2026-12-26, built from the GitHub Actions runs API and importer output.
 
 | Pipeline | Runs | Success | Reruns | Median seconds |
 | --- | ---: | ---: | ---: | ---: |
-| importers.yml | 2 | 50% | 1 | 11 |
-| pipeline-health.yml | 2 | 50% | 0 | 36 |
-| reverify.yml | 4 | 75% | 2 | 11 |
-| seed.yml | 3 | 100% | 0 | 9 |
+| pipeline-health.yml | 2 | 100% | 0 | 31 |
 
 Automatic fixes this week: 1.
 

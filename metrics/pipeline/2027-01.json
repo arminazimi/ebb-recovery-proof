@@ -1,0 +1,27 @@
+{
+  "month": "2027-01",
+  "runs": [
+    {
+      "workflow": "pipeline-health.yml",
+      "runId": 53161341869,
+      "attempt": 1,
+      "event": "schedule",
+      "startedAt": "2027-01-01T15:49:45.000Z",
+      "status": "completed",
+      "conclusion": "success",
+      "durationSeconds": 23,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/53161341869"
+    },
+    {
+      "workflow": "pipeline-health.yml",
+      "runId": 53310613832,
+      "attempt": 1,
+      "event": "schedule",
+      "startedAt": "2027-01-02T14:28:20.000Z",
+      "status": "in_progress",
+      "conclusion": null,
+      "durationSeconds": 4,
+      "url": "https://github.com/arminazimi/ebb-recovery-proof/actions/runs/53310613832"
+    }
+  ]
+}
